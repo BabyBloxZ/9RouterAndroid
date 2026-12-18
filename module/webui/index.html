@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>BabyBloxZ · 9Router WebUI</title>
+<style>
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  background:#070a18;
+  color:#eef2ff;
+  margin:0;
+  padding:0 0 40px;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+  position:relative;
+}
+/* soft colour blobs behind the glass */
+body::before,body::after{
+  content:"";position:fixed;z-index:0;border-radius:50%;filter:blur(90px);opacity:.55;pointer-events:none;
+}
+body::before{width:340px;height:340px;top:-120px;left:-100px;background:radial-gradient(circle,#7c3aed,transparent 70%)}
+body::after{width:380px;height:380px;bottom:-140px;right:-120px;background:radial-gradient(circle,#2563eb,transparent 70%)}
+.blob{position:fixed;z-index:0;width:260px;height:260px;border-radius:50%;filter:blur(100px);opacity:.35;pointer-events:none;background:radial-gradient(circle,#22d3ee,transparent 70%)}
+.blob.one{top:30%;left:-160px}
+.blob.two{top:55%;right:-140px;background:radial-gradient(circle,#a855f7,transparent 70%)}
+header,main{position:relative;z-index:1}
+header{
+  padding:18px 16px 16px;
+  background:linear-gradient(135deg,rgba(124,58,237,.35),rgba(37,99,235,.30));
+  border-bottom:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(18px) saturate(140%);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+}
+header h1{
+  font-size:21px;margin:0;font-weight:800;letter-spacing:.2px;
+  background:linear-gradient(90deg,#fff,#c4b5fd 60%,#93c5fd);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+header p{margin:7px 0 0;color:#c7d2fe;font-size:13px;line-height:1.45}
+header code{background:rgba(255,255,255,.12);padding:1px 5px;border-radius:6px;font-size:12px}
+main{max-width:720px;margin:0 auto;padding:14px}
+.card{
+  background:rgba(255,255,255,.055);
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:18px;
+  padding:15px;
+  margin:12px 0;
+  backdrop-filter:blur(18px) saturate(140%);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  box-shadow:0 12px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.10);
+}
+.card h2{font-size:14px;margin:0 0 10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#c7d2fe}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{
+  background:rgba(255,255,255,.09);
+  color:#fff;border:1px solid rgba(255,255,255,.16);
+  padding:10px 14px;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:transform .12s ease, box-shadow .18s ease, background .18s ease;
+}
+button:hover{background:rgba(255,255,255,.15);box-shadow:0 0 0 1px rgba(255,255,255,.10), 0 8px 22px rgba(0,0,0,.3)}
+button:active{transform:scale(.97);opacity:.9}
+button.primary{
+  background:linear-gradient(135deg,rgba(139,92,246,.95),rgba(59,130,246,.92));
+  border-color:rgba(255,255,255,.28);
+  box-shadow:0 8px 26px rgba(124,58,237,.45), inset 0 1px 0 rgba(255,255,255,.22);
+}
+button.primary:hover{box-shadow:0 10px 30px rgba(124,58,237,.6), inset 0 1px 0 rgba(255,255,255,.25)}
+.term{
+  background:rgba(4,7,17,.72);
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:14px;padding:13px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word;max-height:520px;overflow:auto;
+  color:#d1fae5;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+}
+.term .prompt{color:#a78bfa}
+.cmdrow{display:flex;gap:8px;margin-top:10px}
+.cmdrow input{
+  font-family:ui-monospace,Menlo,Consolas,monospace;
+  background:rgba(4,7,17,.55);color:#fff;
+  border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:11px;width:100%;font-size:15px;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.cmdrow input:focus{outline:none;border-color:rgba(167,139,250,.7);box-shadow:0 0 0 3px rgba(167,139,250,.18)}
+.cmdrow input::placeholder{color:#7c8db5}
+small{color:#93a4c8;line-height:1.55}
+small code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:6px;font-size:12px}
+@media (max-width:420px){header h1{font-size:19px}.card{padding:13px;border-radius:16px}}
+</style>
+</head>
+<body>
+<div class="blob one"></div>
+<div class="blob two"></div>
+<header>
+<h1>BabyBloxZ 9Router</h1>
+<p>Terminal-style WebUI for 9router commands — open it from KernelSU or from the browser at <code>http://127.0.0.1:20129/</code>.</p>
+</header>
+<main>
+<div class="card">
+<div class="row" id="quick"></div>
+<div class="cmdrow">
+<input id="cmd" placeholder="type a command, e.g. status" spellcheck="false" autocomplete="off">
+<button class="primary" onclick="runInput()">Run</button>
+</div>
+<p><small>The buttons above are the same as the terminal command <code>9router &lt;command&gt;</code>. Every terminal command can be typed here, including <code>config set port 20128</code>, <code>models</code>, and <code>link-hermes --model openai/gpt-5</code>. <code>update</code> and <code>rollback</code> ask for confirmation first.</small></p>
+</div>
+<div class="card">
+<h2>Update 9Router</h2>
+<div class="row">
+<button class="primary" onclick="run('update')">Update Now</button>
+<button onclick="run('update --check')">Check for Update</button>
+<button onclick="copyUpdate()">Copy Termux Command</button>
+</div>
+<p><small>“Update Now” runs <code>9router update</code> right here. “Copy Termux Command” copies <code>su -c '9router update'</code> to the clipboard so you can paste it in Termux.</small></p>
+</div>
+<div class="card">
+<pre class="term" id="term"><span class="prompt">$ 9router status</span>
+Loading...</pre>
+</div>
+</main>
+<script>
+const API = (window.location.port === '20129') ? '' : 'http://127.0.0.1:20129';
+const QUICK = ['status','start','stop','restart','log','url','password','version','doctor','models'];
+const term = document.getElementById('term');
+function print(cmd, out){ term.innerHTML = ''; const p = document.createElement('span'); p.className = 'prompt'; p.textContent = '$ 9router ' + cmd + '\n'; term.appendChild(p); term.appendChild(document.createTextNode(out || '(no output)')); term.scrollTop = term.scrollHeight; }
+async function fetchJson(path, opts, timeoutMs){
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs || 180000);
+  try {
+    const r = await fetch(API + path, { ...opts, signal: ctrl.signal });
+    const text = await r.text();
+    try { return JSON.parse(text); } catch (e) { return { ok: false, output: 'Server returned non-JSON (' + r.status + '): ' + text.slice(0, 200) }; }
+  } catch (e) { return { ok: false, output: 'Cannot reach the WebUI server: ' + e + '. Check: su -c \'9router webui status\'.' }; }
+  finally { clearTimeout(timer); }
+}
+async function run(cmd){
+  const first = cmd.split(/\s+/)[0];
+  if((first === 'update' || first === 'rollback') && !confirm('Run 9router ' + cmd + ' ? This changes the installation.')) return;
+  print(cmd, 'Running...');
+  const d = await fetchJson('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd})});
+  print(cmd, d.output || JSON.stringify(d));
+}
+async function copyUpdate(){
+  const c = "su -c '9router update'";
+  let ok = false;
+  try { await navigator.clipboard.writeText(c); ok = true; } catch(e) {}
+  if(!ok){
+    const t = document.createElement('textarea'); t.value = c; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch(e) {}
+    t.remove();
+  }
+  print('copy update', (ok ? 'Copied to clipboard:\n  ' : 'Copy this manually and paste it in Termux:\n  ') + c + '\n\nOpen Termux, paste it, hit enter. Then press status to see the new version.');
+}
+function runInput(){ const v = document.getElementById('cmd').value.trim(); if(v) run(v); }
+document.getElementById('cmd').addEventListener('keydown', e => { if(e.key === 'Enter') runInput(); });
+const quick = document.getElementById('quick');
+QUICK.forEach(c => { const b = document.createElement('button'); b.textContent = c; b.onclick = () => run(c); quick.appendChild(b); });
+run('status');
+</script>
+</body>
+</html>
