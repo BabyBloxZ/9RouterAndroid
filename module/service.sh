@@ -37,6 +37,16 @@ if [ "$AUTOSTART" = "false" ]; then
   exit 0
 fi
 
+# Tailscale daemon for the dashboard Funnel (userspace-networking, no TUN).
+# 9router 0.6.x keeps state under DATA_DIR/tailscale; a different socket would
+# spawn a second daemon. certs/ must exist or `tailscale cert` fails on enable.
+TS_HOME="$H/data/tailscale"
+if [ -x "$H/bin/tailscaled" ] && ! pgrep -x tailscaled >/dev/null 2>&1; then
+  mkdir -p "$TS_HOME/certs"
+  "$H/bin/tailscaled" --socket="$TS_HOME/tailscaled.sock" --statedir="$TS_HOME" \
+    >> "$H/tailscaled.log" 2>&1 &
+fi
+
 if [ "$(grep -E '^webui_autostart=' "$H/settings.ini" 2>/dev/null | tail -n 1 | cut -d= -f2 | tr -d '\r')" != "false" ]; then
   "$H/bin/9router" webui start >> "$LOG" 2>&1 || true
 fi

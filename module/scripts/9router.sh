@@ -12,7 +12,7 @@
 # ============================================================
 
 H="${ROUTERANDROID_HOME:-/data/adb/9router}"
-PATH="/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:$PATH"
+PATH="$H/bin:/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:$PATH"
 export PATH
 
 CONF="$H/settings.ini"
@@ -178,6 +178,38 @@ do_password() {
   pw=$(cfg initial_password "")
   echo "Dashboard password (initial): ${pw:-<none set, upstream default 123456>}"
   echo "If you changed it inside the dashboard, that new password is what counts."
+}
+
+do_reset_password() { # do_reset_password [NEW_PASSWORD]
+  need_install || return 1
+  new="${1:-}"
+  if [ -n "$new" ]; then
+    cfg_set initial_password "$new"
+    echo "initial_password updated in $CONF"
+  fi
+  pw=$(cfg initial_password 123456)
+  db="$H/data/db/data.sqlite"
+  if [ -f "$db" ]; then
+    if nr_node -e '
+const { DatabaseSync } = require("node:sqlite");
+const p = process.argv[1];
+const db = new DatabaseSync(p);
+const row = db.prepare("SELECT id,data FROM settings").get();
+const data = row ? JSON.parse(row.data || "{}") : {};
+const had = !!data.password;
+delete data.password;
+if (row) db.prepare("UPDATE settings SET data=? WHERE id=?").run(JSON.stringify(data), row.id);
+else db.prepare("INSERT INTO settings (data) VALUES (?)").run(JSON.stringify(data));
+console.log("[pw] stored hash cleared (had=" + had + ")");
+' "$db" 2>&1; then :; else echo "could not clear the stored password hash"; return 1; fi
+  else
+    echo "database not found at $db — nothing to clear"
+  fi
+  echo "Dashboard password is now: $pw"
+  echo "Restarting 9router so the password applies..."
+  do_stop >/dev/null 2>&1
+  sleep 1
+  do_start
 }
 
 do_webui() {
@@ -466,6 +498,7 @@ BabyBloxZ 9Router
   9router log [-f|N]        show / follow the log
   9router url               dashboard + API endpoints
   9router password          show the initial dashboard password
+  9router reset-password [NEW]  clear the stored dashboard hash (falls back to initial_password)
   9router config [set K V]  keys: port host autostart max_old_space doh initial_password hermes_dir webui_port webui_autostart
   9router update [--check] [--version X] [--force]
   9router rollback
@@ -483,6 +516,7 @@ case "${1:-status}" in
   log)           shift; do_log "$@" ;;
   url)           p=$(cfg port 20128); echo "Dashboard: http://127.0.0.1:$p/dashboard"; echo "API base : http://127.0.0.1:$p/v1" ;;
   password)      do_password ;;
+  reset-password) shift; do_reset_password "$@" ;;
   webui)         do_webui ;;
   config)        shift; do_config "$@" ;;
   update)        shift; do_update "$@" ;;

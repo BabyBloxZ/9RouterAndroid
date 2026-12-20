@@ -111,6 +111,14 @@ small code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:6px;fo
 <p><small>The buttons above are the same as the terminal command <code>9router &lt;command&gt;</code>. Every terminal command can be typed here, including <code>config set port 20128</code>, <code>models</code>, and <code>link-hermes --model openai/gpt-5</code>. <code>update</code> and <code>rollback</code> ask for confirmation first.</small></p>
 </div>
 <div class="card">
+<h2>Dashboard Password</h2>
+<div class="cmdrow">
+<input id="newpw" placeholder="new password (optional)" spellcheck="false" autocomplete="off">
+<button onclick="resetPw()">Reset Password</button>
+</div>
+<p><small>Clears the stored dashboard hash so login falls back to <code>initial_password</code> in <code>settings.ini</code>, then restarts 9router. Type a new password first to change that too (letters/numbers only, no symbols).</small></p>
+</div>
+<div class="card">
 <h2>Update 9Router</h2>
 <div class="row">
 <button class="primary" onclick="run('update')">Update Now</button>
@@ -126,7 +134,7 @@ Loading...</pre>
 </main>
 <script>
 const API = (window.location.port === '20129') ? '' : 'http://127.0.0.1:20129';
-const QUICK = ['status','start','stop','restart','log','url','password','version','doctor','models'];
+const QUICK = ['status','start','stop','restart','log','url','password','reset-password','version','doctor','models'];
 const term = document.getElementById('term');
 function print(cmd, out){ term.innerHTML = ''; const p = document.createElement('span'); p.className = 'prompt'; p.textContent = '$ 9router ' + cmd + '\n'; term.appendChild(p); term.appendChild(document.createTextNode(out || '(no output)')); term.scrollTop = term.scrollHeight; }
 async function fetchJson(path, opts, timeoutMs){
@@ -156,6 +164,7 @@ async function copyUpdate(){
   }
   print('copy update', (ok ? 'Copied to clipboard:\n  ' : 'Copy this manually and paste it in Termux:\n  ') + c + '\n\nOpen Termux, paste it, hit enter. Then press status to see the new version.');
 }
+function resetPw(){ const v = document.getElementById('newpw').value.trim(); run(v ? 'reset-password ' + v : 'reset-password'); }
 function runInput(){ const v = document.getElementById('cmd').value.trim(); if(v) run(v); }
 document.getElementById('cmd').addEventListener('keydown', e => { if(e.key === 'Enter') runInput(); });
 const quick = document.getElementById('quick');

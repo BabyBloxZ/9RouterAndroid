@@ -1,6 +1,6 @@
 id=routerandroid
 name=BabyBloxZ 9Router
-version=1.0.0
-versionCode=100
+version=1.0.1
+versionCode=101
 author=BabyBloxZ
 description=9Router LLM gateway for rooted Android. Tunnel online connection works out of the box. by BabyBloxZ

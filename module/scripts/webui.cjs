@@ -169,11 +169,11 @@ const server = http.createServer(async (req, res) => {
       if (/[;|&$`<>\\\n\r]/.test(raw)) return send(res, 400, { ok: false, output: 'shell characters are not allowed' });
       const parts = raw.split(/\s+/).filter(Boolean);
       const cmd = parts[0];
-      const allowed = ['status', 'start', 'stop', 'restart', 'log', 'url', 'password', 'version', 'doctor', 'selftest', 'models', 'config', 'link-hermes', 'update', 'rollback'];
+      const allowed = ['status', 'start', 'stop', 'restart', 'log', 'url', 'password', 'reset-password', 'version', 'doctor', 'selftest', 'models', 'config', 'link-hermes', 'update', 'rollback'];
       if (!allowed.includes(cmd)) return send(res, 400, { ok: false, output: 'unknown command: ' + cmd });
       if (cmd === 'log' && parts[1] === '-f') return send(res, 400, { ok: false, output: 'log -f is not supported in the WebUI (it never finishes), use: log 100' });
       if (parts.some((a) => !/^[A-Za-z0-9_\-./:=@+]+$/.test(a))) return send(res, 400, { ok: false, output: 'argument contains disallowed characters' });
-      const timeout = cmd === 'update' ? 600000 : cmd === 'selftest' || cmd === 'doctor' ? 180000 : cmd === 'start' || cmd === 'restart' ? 90000 : 60000;
+      const timeout = cmd === 'update' ? 600000 : cmd === 'selftest' || cmd === 'doctor' ? 180000 : cmd === 'start' || cmd === 'restart' || cmd === 'reset-password' ? 120000 : 60000;
       const r = await runCtl(parts, timeout);
       // Never return an API key the user typed.
       let out = r.output;

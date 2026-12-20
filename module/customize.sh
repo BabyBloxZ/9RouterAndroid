@@ -187,6 +187,74 @@ fi
 chmod 644 "$MODPATH/system/etc/ssl/certs/ca-certificates.crt" 2>/dev/null
 log "tunnel fix: resolv.conf + $(grep -c 'BEGIN CERTIFICATE' "$MODPATH/system/etc/ssl/certs/ca-certificates.crt" 2>/dev/null) CA certs"
 
+# ── Tailscale (Funnel support) ─────────────────────────────
+# The dashboard's "Install Tailscale" runs tailscale.com/install.sh through
+# sudo, which cannot work on Android (no apt, no sudo, no /usr/bin). Ship the
+# official static arm64 build instead: 1.104+ carries feature/androidbin +
+# feature/androiddns, so it runs under Android's kernel without TUN.
+TS_DIR="$H/bin/.ts"
+ts_latest() {
+  fetch "https://pkgs.tailscale.com/stable/?mode=json" "$H/tmp/ts.json" 2>/dev/null || return 1
+  v=$(grep -o '"TarballsVersion":[^,]*' "$H/tmp/ts.json" 2>/dev/null | grep -o '[0-9][0-9.]*' | head -n 1)
+  [ -n "$v" ] || v=$(grep -o 'tailscale_[0-9][0-9.]*_arm64\.tgz' "$H/tmp/ts.json" 2>/dev/null | head -n 1 | cut -d_ -f2)
+  [ -n "$v" ] && printf '%s\n' "$v"
+}
+TS_VER=$(ts_latest)
+[ -n "$TS_VER" ] || TS_VER="1.104.2"
+if [ ! -x "$TS_DIR/tailscaled" ]; then
+  ui_print "- Downloading Tailscale $TS_VER (arm64 static)..."
+  fetch "https://pkgs.tailscale.com/stable/tailscale_${TS_VER}_arm64.tgz" "$H/tmp/ts.tgz" \
+    || die "Failed to download Tailscale"
+  rm -rf "$H/tmp/tsx"; mkdir -p "$H/tmp/tsx"
+  tar -xzf "$H/tmp/ts.tgz" -C "$H/tmp/tsx" || die "Tailscale extraction failed"
+  mkdir -p "$TS_DIR"
+  cp "$H/tmp/tsx/tailscale_${TS_VER}_arm64/tailscale"  "$TS_DIR/tailscale"  || die "tailscale binary missing"
+  cp "$H/tmp/tsx/tailscale_${TS_VER}_arm64/tailscaled" "$TS_DIR/tailscaled" || die "tailscaled binary missing"
+  chmod 755 "$TS_DIR/tailscale" "$TS_DIR/tailscaled"
+  rm -rf "$H/tmp/tsx" "$H/tmp/ts.tgz" "$H/tmp/ts.json"
+fi
+echo "$TS_VER" > "$H/.tailscale_version"
+
+# CLI wrapper: Go's faccessat2 is blocked by Android seccomp (SIGSYS), so the
+# binary has to start with an empty PATH.
+cat > "$H/bin/tailscale" <<TSEOF
+#!/system/bin/sh
+PATH=
+export PATH
+exec $TS_DIR/tailscale "\$@"
+TSEOF
+# Daemon wrapper: 9router starts tailscaled with TUN flags. On Android that
+# touches the routing table, so always force userspace-networking instead.
+# Go flags are last-wins, so the appended flag overrides any --tun the caller sent.
+cat > "$H/bin/tailscaled" <<TSEOF
+#!/system/bin/sh
+exec $TS_DIR/tailscaled "\$@" --tun=userspace-networking
+TSEOF
+# sudo shim: 9router launches tailscaled via `sudo -S ...`; we are already root.
+cat > "$H/bin/sudo" <<'SUDOEOF'
+#!/system/bin/sh
+swallow=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -S) swallow=1; shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+[ "$swallow" = 1 ] && read -r _pw
+exec "$@"
+SUDOEOF
+chmod 755 "$H/bin/tailscale" "$H/bin/tailscaled" "$H/bin/sudo"
+
+# 9router 0.6.x stores tailscale state + certs under DATA_DIR/tailscale.
+# certs/ must already exist or `tailscale cert` fails on first enable.
+mkdir -p "$H/data/tailscale/certs"
+# 9router resolves the binary on PATH and in $HOME/.9router/bin.
+mkdir -p "$H/home/.9router/bin"
+ln -sf "$H/bin/tailscale"  "$H/home/.9router/bin/tailscale"
+ln -sf "$H/bin/tailscaled" "$H/home/.9router/bin/tailscaled"
+log "tailscale $TS_VER installed (userspace-networking, wrappers in $H/bin)"
+
 # ── default settings (never overwrite) ─────────────────────
 if [ ! -f "$H/settings.ini" ]; then
   PW=$(tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16)
