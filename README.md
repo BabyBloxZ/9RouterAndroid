@@ -3,7 +3,7 @@
 # BabyBloxZ 9Router
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-blue.svg)](#)
+[![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-blue.svg)](#)
 [![Platform: Android aarch64](https://img.shields.io/badge/Platform-Android%20aarch64-orange.svg)](#requirements)
 
 Magisk / KernelSU / APatch module to run 9Router on a rooted Android phone.
@@ -12,8 +12,9 @@ Branded fork by **BabyBloxZ**, based on 9RouterAndroid by **OmmniDevv**.
 > Fork note: this project is a fork of
 > [OmmniDevv/9RouterAndroid](https://github.com/OmmniDevv/9RouterAndroid).
 > All original work and credit belong to OmmniDevv (MIT). This fork adds
-> out-of-the-box Cloudflare Tunnel support, an Update button in the WebUI,
-> and BabyBloxZ branding.
+> out-of-the-box Cloudflare Tunnel support, Tailscale Funnel support, a
+> dashboard password reset, an Update button in the WebUI, and BabyBloxZ
+> branding.
 
 ## About
 
@@ -35,6 +36,9 @@ After installation you get:
 - Cloudflare Tunnel that works out of the box: the module overlay ships
   `/etc/resolv.conf` and `/etc/ssl/certs/ca-certificates.crt`, so the
   bundled `cloudflared` binary can resolve DNS and verify TLS
+- Tailscale Funnel support: the module bundles the official static arm64
+  Tailscale build plus wrappers, so the dashboard's Tailscale toggle works
+  without Termux and without a manual install
 
 ## Requirements
 
@@ -50,7 +54,7 @@ After installation you get:
 
 ## Installation
 
-1. Download `9RouterAndroid-v1.0.0.zip` from the Releases page.
+1. Download `9RouterAndroid-v1.0.1.zip` from the Releases page.
 2. Flash that zip in Magisk, KernelSU, or APatch Manager while online.
 3. Wait for the flash log to finish. The module runs a one-time
    self-test by booting 9Router on a spare port to prove the runtime
@@ -79,8 +83,12 @@ to another network unless you understand the risk.
 ### WebUI (port 20129)
 
 The WebUI is terminal-style: quick buttons for `status`, `start`, `stop`,
-`restart`, `log`, `url`, `password`, `version`, `doctor`, `models`, a
-command input for any `9router <command>`, and a terminal output box.
+`restart`, `log`, `url`, `password`, `reset-password`, `version`,
+`doctor`, `models`, a command input for any `9router <command>`, and a
+terminal output box.
+
+The **Dashboard Password** card runs `9router reset-password` for you,
+with an optional new password typed in the box.
 
 The **Update 9Router** card adds:
 
@@ -103,6 +111,7 @@ All commands run as root, for example `su -c '9router status'`.
 | `9router log` | Show the log, add `-f` to follow it |
 | `9router url` | Show dashboard and API URLs |
 | `9router password` | Show the initial dashboard password |
+| `9router reset-password [NEW]` | Clear the stored dashboard hash so login falls back to `initial_password` (optionally set a new one), then restart |
 | `9router config` | Show configuration |
 | `9router config set KEY VALUE` | Change one key, then `9router restart` |
 | `9router update` | Update 9Router from npm, with automatic rollback if the new release fails to start |
@@ -147,6 +156,43 @@ directly:
 
 Both files are written into the module overlay by `customize.sh` during
 flash, so they persist across reboots without any manual setup.
+
+### Tailscale Funnel
+
+The Tailscale row in **Endpoint** publishes a stable public URL
+(`https://<node>.<tailnet>.ts.net`) instead of a random Cloudflare
+quick-tunnel hostname. The dashboard's own *Install Tailscale* button
+cannot work on Android — it pipes `tailscale.com/install.sh` through
+sudo, and Android has neither apt nor sudo — so the module installs
+Tailscale itself:
+
+- the official static arm64 build (`tailscale_<ver>_arm64.tgz`, 1.104+
+  which carries `feature/androidbin` and `feature/androiddns`) is
+  downloaded at flash time into `/data/adb/9router/bin/.ts/`;
+- `bin/tailscale` is a wrapper that clears `PATH` first, because Go's
+  `faccessat2` is killed by Android seccomp (SIGSYS) when a PATH is set;
+- `bin/tailscaled` appends `--tun=userspace-networking`, so the daemon
+  never touches Android's TUN device or routing table;
+- `bin/sudo` is a shim, because 9router starts the daemon with
+  `sudo -S ...` while the module already runs as root;
+- `service.sh` starts `tailscaled` at boot on the same socket and state
+  directory 9router 0.6.x uses (`/data/adb/9router/data/tailscale`).
+
+One-time setup in the Tailscale admin console (`console.tailscale.com`):
+
+1. **DNS** page → turn on **MagicDNS** and **HTTPS Certificates**.
+2. Dashboard → Endpoint → **Tailscale** → Connect, finish the login in
+   the browser. If Funnel is not enabled for the tailnet yet, the console
+   shows an enable URL — opening it adds the funnel attribute for you.
+3. On first enable 9router runs `tailscale cert` and the certificate
+   lands in `/data/adb/9router/data/tailscale/certs/` (the module creates
+   that folder; without it the provisioning call fails).
+
+Then share `https://<node>.<tailnet>.ts.net/v1` plus an API key. Anyone
+on the internet can reach it — the other side does **not** need Tailscale
+installed. Funnel also exposes `/dashboard`, so keep **Require API key**
+on and change the dashboard password first. For a private alternative,
+invite the other person to the tailnet and use Tailscale *serve* instead.
 
 ### Connecting HermesAndroid (optional)
 
@@ -204,7 +250,9 @@ removing the module.
 | Flash fails, no internet | Node.js and the 9Router package are downloaded at flash time. Connect to the internet and flash again |
 | Self-test fails at flash time | See `/data/adb/9router/selftest.log` and `/data/adb/9router/install.log`, then run `su -c '9router doctor'` after reboot |
 | Dashboard does not open | Check the service with `su -c '9router status'`, then `su -c '9router start'` and `su -c '9router log'` |
-| Password forgotten | The initial password is in `su -c '9router password'`. If you changed it in the dashboard, the new password is the one that counts |
+| Password forgotten | Run `su -c '9router reset-password'` — it clears the stored hash and restarts, so login falls back to `initial_password` (`su -c '9router reset-password newpass'` sets a new one first). `su -c '9router password'` only prints the initial password |
+| Tailscale row says "Tailscale is not installed" | The flash-time download failed. Reflash with internet, then check `ls -l /data/adb/9router/bin/.ts/` |
+| `tailscale cert` provisioning failed | `mkdir -p /data/adb/9router/data/tailscale/certs`, then toggle Tailscale off and on again |
 | 9Router update fails to start | The module rolls back automatically. Check with `su -c '9router status'` and `su -c '9router rollback'` if needed |
 | Tunnel shows `cloudflared killed` | DNS or CA bundle missing: check `cat /etc/resolv.conf` and `ls -l /etc/ssl/certs/ca-certificates.crt`, then reflash the module |
 | Tunnel fails with `x509: certificate signed by unknown authority` | The CA bundle is empty. Reflash the module with internet on so `customize.sh` can rebuild it |
@@ -222,6 +270,9 @@ removing the module.
   can be disabled with `doh=off`.
 - The only system-wide files this fork adds are `/etc/resolv.conf` and
   `/etc/ssl/certs/ca-certificates.crt`, both needed for `cloudflared`.
+- Tailscale Funnel publishes `/v1` and `/dashboard` to the public
+  internet. Keep **Require API key** on, hand out a separate key per
+  person, and change the dashboard password before enabling it.
 - This module does not send user data to any server except downloads
   at flash time (nodejs.org, the npm registry, and curl.se as a CA
   bundle fallback) and provider connections you configure yourself in
@@ -232,11 +283,17 @@ removing the module.
 ```text
 /data/adb/9router/
   bin/9router            control script, also linked into /data/adb/ksu/bin or /data/adb/ap/bin
+  bin/.ts/               static tailscale + tailscaled binaries
+  bin/tailscale          wrapper: empty PATH (Android seccomp safe)
+  bin/tailscaled         wrapper: forces --tun=userspace-networking
+  bin/sudo               shim: module already runs as root
   node/bin/node          wrapper to the glibc loader, node.real is the real Node binary
   glibc/lib/             glibc loader and libraries
   releases/<ver>/        npm 9Router package, current points to the active release
   current -> releases/<ver>
   data/                  9Router DATA_DIR, kept on uninstall
+  data/tailscale/        tailscale socket, state and certs/ (9router 0.6.x)
+  tailscaled.log         tailscaled daemon log
   settings.ini           configuration, kept on uninstall
   9router.log            service log
   install.log            flash log
@@ -258,6 +315,24 @@ removing the module.
   Linux binary on Android.
 
 ## Changelog
+
+#### v1.0.1 (2026-12-20)
+
+- Tailscale Funnel support: the module downloads the official static
+  arm64 Tailscale build at flash time and ships `tailscale`, `tailscaled`
+  and `sudo` wrappers in `/data/adb/9router/bin`, so the dashboard's
+  Tailscale row works with no Termux and no manual install.
+- `tailscaled` is forced into `userspace-networking` mode, so it never
+  touches the Android TUN device or routing table, and `service.sh`
+  starts it on boot on the same socket and state directory 9router 0.6.x
+  uses (`/data/adb/9router/data/tailscale`).
+- `customize.sh` pre-creates `data/tailscale/certs`, fixing the non-fatal
+  `tailscale cert` failure on first enable.
+- New command `9router reset-password [NEW]` and a **Dashboard Password**
+  card in the WebUI: clears the stored dashboard hash so login falls back
+  to `initial_password`, then restarts 9router.
+- `$H/bin` added to the control script PATH so 9router finds the
+  Tailscale binaries.
 
 #### v1.0.0 — BabyBloxZ fork (2026-12-18)
 
